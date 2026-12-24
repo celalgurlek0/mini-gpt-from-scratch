@@ -5,6 +5,7 @@ import torch
 
 BLOCK_SIZE = 8
 BATCH_SIZE = 4
+N = 1e-2
 
 def main():
     with open("data/input.txt", "r", encoding="utf-8") as f:
@@ -22,12 +23,27 @@ def main():
     print(f"\nEğitim verisi: {len(train_data)} | Doğrulama verisi: {len(val_data)}")
 
     model = BigramModel(tokenizer.vocab_size)
-    x, y = get_batch(train_data)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=N)
 
-    logits, loss = model(x, y)
+    for step in range(5000):
+        x, y = get_batch(train_data)
+        
+        logits, loss = model(x, y)
+        
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        optimizer.step()
 
-    print(logits.shape)
-    print(f"LOSS: {loss}")
+        if step % 500 == 0:
+            print(f"Adım {step:4d} | Loss: {loss.item():.4f}")
+
+    print("\n--- Üretilen Metin ---")
+    
+    context = torch.zeros((1, 1), dtype=torch.long)
+    
+    generated_ids = model.generate(context, max_new_tokens=300)[0].tolist()
+    print(tokenizer.decode(generated_ids))
+
 
 def get_batch(data: torch.Tensor):
     indexes = torch.randint(len(data) - BLOCK_SIZE, (BATCH_SIZE,))
