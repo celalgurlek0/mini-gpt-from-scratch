@@ -62,4 +62,4 @@ if __name__ == "__main__":
 
     out = mha(x)
     print(f"Girdi şekli: {x.shape}")
-    print(f"Çıktı şekli: {out.shape}")  # Beklenen: torch.Size([2, 4, 8])
+    print(f"Çıktı şekli: {out.shape}")  
