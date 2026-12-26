@@ -1,6 +1,9 @@
+import os
 import torch
 from src.tokenizer import CharTokenizer
-from src.model import MiniGPT
+from src.model import MiniGPT, ModelConfig
+
+from dataclasses import asdict
 
 BLOCK_SIZE = 128
 BATCH_SIZE = 64
@@ -12,7 +15,7 @@ LEARNING_RATE = 3e-4
 MAX_STEPS = 5000
 EVAL_INTERVAL = 250
 EVAL_ITERS = 50
-CHECKPOINT_PATH = "wieghts/checkpoint.pt"
+CHECKPOINT_PATH = "weights/koprulu.pt"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -43,7 +46,7 @@ def estimate_loss(
 def main():
     torch.manual_seed(42)
 
-    with open("data/input.txt", "r", encoding="utf-8") as f:
+    with open("data/koprulu.txt", "r", encoding="utf-8") as f:
         text = f.read()
 
     tokenizer = CharTokenizer(text)
@@ -52,16 +55,16 @@ def main():
     train_data = data[:split_idx]
     val_data = data[split_idx:]
 
-    config = {
-        "vocab_size": tokenizer.vocab_size,
-        "n_embd": N_EMBD,
-        "block_size": BLOCK_SIZE,
-        "num_heads": NUM_HEADS,
-        "num_layers": NUM_LAYERS,
-        "dropout": DROPOUT,
-    }
+    config = ModelConfig(
+        vocab_size = tokenizer.vocab_size,
+        n_embd = N_EMBD,
+        block_size = BLOCK_SIZE,
+        num_heads = NUM_HEADS,
+        num_layers = NUM_LAYERS,
+        dropout = DROPOUT
+    )
 
-    model = MiniGPT(**config).to(DEVICE)
+    model = MiniGPT(config).to(DEVICE)
     param_count = sum(p.numel() for p in model.parameters())
     print(f"Cihaz: {DEVICE} | Alfabe: {tokenizer.vocab_size} | Parametre: {param_count:,}")
 
@@ -76,10 +79,11 @@ def main():
             )
             if losses["val"] < best_val_loss:
                 best_val_loss = losses["val"]
+                os.makedirs(os.path.dirname(CHECKPOINT_PATH), exist_ok=True)
                 torch.save(
                     {
                         "model_state_dict": model.state_dict(),
-                        "config": config,
+                        "config": asdict(config),
                         "chars": tokenizer.chars,
                     },
                     CHECKPOINT_PATH,

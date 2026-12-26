@@ -1,8 +1,8 @@
 import torch
 from src.tokenizer import CharTokenizer
-from src.model import MiniGPT
+from src.model import MiniGPT, ModelConfig
 
-CHECKPOINT_PATH = "weights/checkpoint.pt"
+CHECKPOINT_PATH = "weights/koprulu.pt"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -10,7 +10,8 @@ def main():
     checkpoint = torch.load(CHECKPOINT_PATH, map_location=DEVICE, weights_only=True)
     tokenizer = CharTokenizer("".join(checkpoint["chars"]))
 
-    model = MiniGPT(**checkpoint["config"]).to(DEVICE)
+    config = ModelConfig(**checkpoint["config"])
+    model = MiniGPT(config).to(DEVICE)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
 

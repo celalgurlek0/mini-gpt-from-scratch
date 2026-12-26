@@ -3,37 +3,39 @@ import torch.nn as nn
 import torch.nn.functional as F
 from src.block import Block
 
+from dataclasses import dataclass
+
+@dataclass
+class ModelConfig:
+    vocab_size: int
+    n_embd: int
+    block_size: int
+    num_heads: int
+    num_layers: int
+    dropout: float = 0.2
 
 class MiniGPT(nn.Module):
-    def __init__(
-        self,
-        vocab_size: int,
-        n_embd: int,
-        block_size: int,
-        num_heads: int,
-        num_layers: int,
-        dropout: float = 0.2,
-    ):
+    def __init__(self,config: ModelConfig):
         super().__init__()
-        self.block_size = block_size
+        self.block_size = config.block_size
 
-        self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
-        self.position_embedding_table = nn.Embedding(block_size, n_embd)
+        self.token_embedding_table = nn.Embedding(config.vocab_size, config.n_embd)
+        self.position_embedding_table = nn.Embedding(config.block_size, config.n_embd)
 
         self.blocks = nn.Sequential(
             *[
                 Block(
-                    n_embd=n_embd,
-                    num_heads=num_heads,
-                    block_size=block_size,
-                    dropout=dropout,
+                    n_embd=config.n_embd,
+                    num_heads=config.num_heads,
+                    block_size=config.block_size,
+                    dropout=config.dropout,
                 )
-                for _ in range(num_layers)
+                for _ in range(config.num_layers)
             ]
         )
 
-        self.ln_f = nn.LayerNorm(n_embd)
-        self.lm_head = nn.Linear(n_embd, vocab_size)
+        self.ln_f = nn.LayerNorm(config.n_embd)
+        self.lm_head = nn.Linear(config.n_embd, config.vocab_size)
 
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
