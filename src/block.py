@@ -5,12 +5,13 @@ from src.attention import MultiHeadAttention
 
 class FeedForward(nn.Module):
 
-    def __init__(self, n_embd: int):
+    def __init__(self, n_embd: int, dropout: float = 0.2):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(n_embd, 4 * n_embd),
             nn.GELU(),
             nn.Linear(4 * n_embd, n_embd),
+            nn.Dropout(dropout),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -19,10 +20,12 @@ class FeedForward(nn.Module):
 
 class Block(nn.Module):
 
-    def __init__(self, n_embd: int, num_heads: int, block_size: int):
+    def __init__(self, n_embd: int, num_heads: int, block_size: int, dropout: float = 0.2):
         super().__init__()
-        self.sa = MultiHeadAttention(num_heads=num_heads, n_embd=n_embd, block_size=block_size)
-        self.ffwd = FeedForward(n_embd=n_embd)
+        self.sa = MultiHeadAttention(
+            num_heads=num_heads, n_embd=n_embd, block_size=block_size, dropout=dropout
+        )
+        self.ffwd = FeedForward(n_embd=n_embd, dropout=dropout)
         self.ln1 = nn.LayerNorm(n_embd)
         self.ln2 = nn.LayerNorm(n_embd)
 

@@ -12,6 +12,7 @@ class MiniGPT(nn.Module):
         block_size: int,
         num_heads: int,
         num_layers: int,
+        dropout: float = 0.2,
     ):
         super().__init__()
         self.block_size = block_size
@@ -21,7 +22,12 @@ class MiniGPT(nn.Module):
 
         self.blocks = nn.Sequential(
             *[
-                Block(n_embd=n_embd, num_heads=num_heads, block_size=block_size)
+                Block(
+                    n_embd=n_embd,
+                    num_heads=num_heads,
+                    block_size=block_size,
+                    dropout=dropout,
+                )
                 for _ in range(num_layers)
             ]
         )
@@ -54,17 +60,24 @@ class MiniGPT(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, idx: torch.Tensor, max_new_tokens: int) -> torch.Tensor:
+    def generate(
+        self,
+        idx: torch.Tensor,
+        max_new_tokens: int,
+        temperature: float = 0.8,
+        top_k: int | None = 20,
+    ) -> torch.Tensor:
         for _ in range(max_new_tokens):
-            # Modelin pencere boyutunu (block_size) aşmamak için son kısmı kes
             idx_cond = idx[:, -self.block_size :]
-
             logits, _ = self(idx_cond)
-            logits = logits[:, -1, :]  # (B, vocab_size)
+            logits = logits[:, -1, :] / temperature
+
+            if top_k is not None:
+                top_values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
+                logits[logits < top_values[:, [-1]]] = float("-inf")
 
             probs = F.softmax(logits, dim=-1)
-            idx_next = torch.multinomial(probs, num_samples=1)  # (B, 1)
-
+            idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
 
         return idx

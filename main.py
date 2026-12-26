@@ -1,3 +1,4 @@
+import os
 import torch
 from src.tokenizer import CharTokenizer
 from src.model import MiniGPT
@@ -8,10 +9,12 @@ BATCH_SIZE = 32       # Her adımda paralel işlenen cümle sayısı
 N_EMBD = 64           # Her karakterin anlam vektörü boyutu
 NUM_HEADS = 4         # Multi-Head Attention kafa sayısı (64 / 4 = 16 head_size)
 NUM_LAYERS = 4        # Üst üste dizilen Transformer bloğu sayısı
+DROPOUT = 0.2         # Overfitting önlemek için dropout oranı
 LEARNING_RATE = 1e-3  # Öğrenme hızı
 MAX_STEPS = 3000      # Eğitim adım sayısı
 EVAL_INTERVAL = 300   # Kaç adımda bir rapor yazdırılacağı
 EVAL_ITERS = 50       # Ortalama loss ölçümü için kaç paket test edileceği
+CHECKPOINT_PATH = "weights/checkpoint.pt"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -51,13 +54,15 @@ def main():
     train_data = data[:split_idx]
     val_data = data[split_idx:]
 
-    model = MiniGPT(
-        vocab_size=tokenizer.vocab_size,
-        n_embd=N_EMBD,
-        block_size=BLOCK_SIZE,
-        num_heads=NUM_HEADS,
-        num_layers=NUM_LAYERS,
-    ).to(DEVICE)
+    config = {
+        "vocab_size": tokenizer.vocab_size,
+        "n_embd": N_EMBD,
+        "block_size": BLOCK_SIZE,
+        "num_heads": NUM_HEADS,
+        "num_layers": NUM_LAYERS,
+        "dropout": DROPOUT,
+    }
+    model = MiniGPT(**config).to(DEVICE)
 
     param_count = sum(p.numel() for p in model.parameters())
     print(f"Cihaz: {DEVICE} | Toplam Parametre: {param_count:,}")
@@ -77,6 +82,17 @@ def main():
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
+
+    os.makedirs(os.path.dirname(CHECKPOINT_PATH), exist_ok=True)
+    torch.save(
+        {
+            "chars": tokenizer.chars,
+            "config": config,
+            "model_state_dict": model.state_dict(),
+        },
+        CHECKPOINT_PATH,
+    )
+    print(f"\nModel kaydedildi: {CHECKPOINT_PATH}")
 
     print("\n--- MiniGPT Çıktısı ---")
     model.eval()

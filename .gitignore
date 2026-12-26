@@ -16,6 +16,7 @@ __pycache__/
 *.safetensors
 checkpoints/
 data/
+weights/
 
 # IDE & OS
 .vscode/
