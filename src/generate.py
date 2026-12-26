@@ -1,13 +1,18 @@
+import sys
 import torch
 from src.tokenizer import BPETokenizer, CharTokenizer
 from src.model import MiniGPT, ModelConfig
 
-CHECKPOINT_PATH = "weights/koprulu.pt"
+DEFAULT_CHECKPOINT_PATH = "weights/mini_koprulu.pt"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def main():
-    checkpoint = torch.load(CHECKPOINT_PATH, map_location=DEVICE, weights_only=True)
+    # Kullanım: python -m src.generate  veya  python -m src.generate weights/base_ia.pt
+    ckpt_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CHECKPOINT_PATH
+    print(f"Model yükleniyor: {ckpt_path}")
+
+    checkpoint = torch.load(ckpt_path, map_location=DEVICE, weights_only=True)
 
     if "tokenizer_path" in checkpoint:
         tokenizer = BPETokenizer.load(checkpoint["tokenizer_path"])

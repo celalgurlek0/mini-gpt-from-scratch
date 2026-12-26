@@ -1,3 +1,8 @@
+"""1. AŞAMA (Pretraining):
+45.9 MB'lık MEB İslam Ansiklopedisi üzerinde temel Türkçe tarih/tasavvuf
+dil modelini (weights/base_ia.pt) ve ortak BPE tokenizer'ı (weights/tokenizer.json) eğitir.
+"""
+
 import math
 import os
 import time
@@ -8,28 +13,30 @@ import torch
 from src.tokenizer import BPETokenizer
 from src.model import MiniGPT, ModelConfig
 
-DATA_PATH = "data/koprulu.txt"
+DATA_PATH = "data/islam_ansiklopedisi.txt"
 TOKENIZER_PATH = "weights/tokenizer.json"
-CHECKPOINT_PATH = "weights/koprulu.pt"
+CHECKPOINT_PATH = "weights/base_ia.pt"
 
-VOCAB_SIZE = 2048     # ~1 MB veri için 2048; 60 MB İslam Ansiklopedisi için 8192 ideal
-BLOCK_SIZE = 128      # 128 BPE token ≈ ~450-500 karakter (~70 kelime bağlam!)
-BATCH_SIZE = 64
-N_EMBD = 192
-NUM_HEADS = 6
+# ~17M parametreli Base Model hiperparametreleri (RTX 4060 8 GB için optimize)
+VOCAB_SIZE = 8192
+BLOCK_SIZE = 256        # ~200 kelimelik (koca bir paragraf) bağlam penceresi
+BATCH_SIZE = 32         # VRAM dostu mikro-batch
+GRAD_ACCUM_STEPS = 2    # Efektif batch = 32 * 2 = 64 (16,384 token/adım)
+N_EMBD = 384
+NUM_HEADS = 6           # head_size = 64
 NUM_LAYERS = 6
-DROPOUT = 0.2
+DROPOUT = 0.1
 LEARNING_RATE = 3e-4
 MIN_LR = 3e-5
-WARMUP_STEPS = 100
+WARMUP_STEPS = 150
 WEIGHT_DECAY = 0.1
 GRAD_CLIP = 1.0
-MAX_STEPS = 3000
-EVAL_INTERVAL = 200
-EVAL_ITERS = 50
+MAX_STEPS = 3000        # ~49M token (~4 epoch)
+EVAL_INTERVAL = 250
+EVAL_ITERS = 40
+
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 USE_BF16 = DEVICE == "cuda" and torch.cuda.is_bf16_supported()
-
 OFFSETS = torch.arange(BLOCK_SIZE)
 
 
@@ -96,10 +103,12 @@ def main():
         f"{len(text):,} karakter -> {len(token_ids):,} token ({ratio:.2f}x sıkıştırma)"
     )
 
+    # int32 RAM'de int64'ün yarısı kadar yer kaplar; sadece batch çekilirken long olur
     data = torch.tensor(token_ids, dtype=torch.long)
-    split_idx = int(0.9 * len(data))
+    split_idx = int(0.95 * len(data))
     train_data = data[:split_idx]
     val_data = data[split_idx:]
+    print(f"Train token: {len(train_data):,} | Val token: {len(val_data):,}")
 
     config = ModelConfig(
         vocab_size=tokenizer.vocab_size,
@@ -113,7 +122,11 @@ def main():
     model = MiniGPT(config).to(DEVICE)
     param_count = sum(p.numel() for p in model.parameters())
     dtype_info = "bfloat16" if USE_BF16 else "float32"
-    print(f"Cihaz: {DEVICE} ({dtype_info}) | Parametre: {param_count:,}")
+    eff_tokens = BATCH_SIZE * GRAD_ACCUM_STEPS * BLOCK_SIZE
+    print(
+        f"Cihaz: {DEVICE} ({dtype_info}) | Parametre: {param_count:,} | "
+        f"Efektif batch: {eff_tokens:,} token/adım"
+    )
 
     optimizer = torch.optim.AdamW(
         model.parameters(),
@@ -133,8 +146,8 @@ def main():
             losses = estimate_loss(model, train_data, val_data)
             elapsed = time.perf_counter() - t_start
             print(
-                f"Adım {step:4d} | Train: {losses['train']:.4f} | Val: {losses['val']:.4f} "
-                f"| LR: {lr:.2e} | Süre: {elapsed:5.1f}s"
+                f"Adım {step:4d}/{MAX_STEPS} | Train: {losses['train']:.4f} | "
+                f"Val: {losses['val']:.4f} | LR: {lr:.2e} | Süre: {elapsed:6.1f}s"
             )
             if losses["val"] < best_val_loss:
                 best_val_loss = losses["val"]
@@ -147,14 +160,16 @@ def main():
                     },
                     CHECKPOINT_PATH,
                 )
-                print(f"  -> Yeni en iyi model kaydedildi ({best_val_loss:.4f})")
-
-        x, y = get_batch(train_data)
-        with get_autocast():
-            _, loss = model(x, y)
+                print(f"  -> Yeni en iyi Base Model kaydedildi ({best_val_loss:.4f})")
 
         optimizer.zero_grad(set_to_none=True)
-        loss.backward()
+        for _ in range(GRAD_ACCUM_STEPS):
+            x, y = get_batch(train_data)
+            with get_autocast():
+                _, loss = model(x, y)
+                loss = loss / GRAD_ACCUM_STEPS
+            loss.backward()
+
         torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
         optimizer.step()
 
