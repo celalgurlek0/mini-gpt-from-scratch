@@ -45,6 +45,7 @@ def main():
         max_new_tokens=200,
         temperature=0.8,
         top_k=40,
+        repetition_penalty=1.15,
     )[0].tolist()
 
     print("\n--- Üretilen Metin ---\n")
